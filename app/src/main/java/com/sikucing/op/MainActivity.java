@@ -1,0 +1,236 @@
+package com.sikucing.op;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+public class MainActivity extends AppCompatActivity {
+    private WebView uiWebView;
+    private WebView brokerWebView;
+    private SharedPreferences prefs;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this,
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+            }
+        }
+
+        prefs = getSharedPreferences("SiKucingPrefs", MODE_PRIVATE);
+
+        FrameLayout root = new FrameLayout(this);
+        brokerWebView = new WebView(this);
+        uiWebView = new WebView(this);
+
+        root.addView(brokerWebView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(uiWebView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        setupBrokerWebView();
+        setupUiWebView();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void setupBrokerWebView() {
+        WebSettings ws = brokerWebView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(brokerWebView, true);
+
+        brokerWebView.addJavascriptInterface(new BrokerBridge(), "AndroidBroker");
+        brokerWebView.setWebChromeClient(new WebChromeClient());
+        brokerWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                injectBrokerHook();
+            }
+        });
+
+        brokerWebView.loadUrl("https://po-pvx.com/id/login/");
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void setupUiWebView() {
+        WebSettings ws = uiWebView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        uiWebView.addJavascriptInterface(new UiBridge(), "AndroidUI");
+        uiWebView.setWebChromeClient(new WebChromeClient());
+        uiWebView.setWebViewClient(new WebViewClient());
+        uiWebView.loadUrl("file:///android_asset/ui.html");
+    }
+
+    private void injectBrokerHook() {
+        String js = "(() => {" +
+                "  if (!document.getElementById('sk-back-btn')) {" +
+                "    const b = document.createElement('button');" +
+                "    b.id = 'sk-back-btn';" +
+                "    b.innerText = '🐱 Menu SiKucing';" +
+                "    b.style.cssText = 'position:fixed;bottom:14px;left:14px;z-index:999999;background:#38bdf8;color:#000;font-weight:800;border:none;padding:9px 15px;border-radius:999px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,0.5);';" +
+                "    b.onclick = () => { if (window.AndroidBroker) AndroidBroker.backToMenu(); };" +
+                "    document.body.appendChild(b);" +
+                "  }" +
+                "  if (window.__skInjected) return;" +
+                "  window.__skInjected = true;" +
+                "  let lastSent = 0;" +
+                "  function readBalance() {" +
+                "    const sels = ['.balance-info__value', '.js-balance-demo', '.js-balance-real', '[class*="balance"]'];" +
+                "    for (const s of sels) {" +
+                "      const els = document.querySelectorAll(s);" +
+                "      for (const el of els) {" +
+                "        const txt = (el.innerText || '').trim();" +
+                "        const m = txt.match(/([\d,]+\.\d{2})/);" +
+                "        if (m) return parseFloat(m[1].replace(/,/g, ''));" +
+                "      }" +
+                "    }" +
+                "    return -1;" +
+                "  }" +
+                "  function readPairAndPayout() {" +
+                "    let pair = 'OTC LIVE', payout = 85;" +
+                "    const pEl = document.querySelector('.current-symbol, [class*="current-symbol"]');" +
+                "    if (pEl) pair = pEl.innerText.trim().split('\n')[0];" +
+                "    const all = document.querySelectorAll('span, div, b');" +
+                "    for (const el of all) {" +
+                "      if (el.children.length === 0) {" +
+                "        const m = (el.innerText || '').trim().match(/^\+?(\d{2,3})%$/);" +
+                "        if (m) { payout = parseInt(m[1], 10); break; }" +
+                "      }" +
+                "    }" +
+                "    return { pair, payout };" +
+                "  }" +
+                "  const origFill = CanvasRenderingContext2D.prototype.fillText;" +
+                "  CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {" +
+                "    const str = String(text).trim();" +
+                "    const col = String(this.fillStyle || '').toLowerCase();" +
+                "    if (/^\d+\.\d{2,6}$/.test(str) && col === '#ffffff') {" +
+                "      const now = Date.now();" +
+                "      if (now - lastSent > 60) {" +
+                "        lastSent = now;" +
+                "        const val = parseFloat(str);" +
+                "        const digits = str.split('.')[1].length;" +
+                "        const bal = readBalance();" +
+                "        const meta = readPairAndPayout();" +
+                "        AndroidBroker.onTick(val, digits, bal, meta.pair, meta.payout);" +
+                "      }" +
+                "    }" +
+                "    return origFill.call(this, text, x, y, ...args);" +
+                "  };" +
+                "  window.__skExecuteTrade = function(dir) {" +
+                "    const keywords = dir === 'BUY' ? ['beli', 'buy', 'higher', 'call'] : ['jual', 'sell', 'lower', 'put'];" +
+                "    const btns = Array.from(document.querySelectorAll('button, a, div'));" +
+                "    for (const b of btns) {" +
+                "      const r = b.getBoundingClientRect();" +
+                "      if (r.width < 45 || r.height < 25) continue;" +
+                "      const t = (b.innerText || '').trim().toLowerCase();" +
+                "      if (keywords.some(k => t === k || t.startsWith(k + '\n'))) {" +
+                "        b.click();" +
+                "        return 'OK_' + dir;" +
+                "      }" +
+                "    }" +
+                "    return 'BTN_NOT_FOUND';" +
+                "  };" +
+                "})();";
+        brokerWebView.evaluateJavascript(js, null);
+    }
+
+    public class BrokerBridge {
+        @JavascriptInterface
+        public void onTick(double price, int digits, double balance, String pair, int payout) {
+            runOnUiThread(() -> {
+                String call = String.format(java.util.Locale.US,
+                        "if(window.onBrokerTick) window.onBrokerTick(%f, %d, %f, '%s', %d);",
+                        price, digits, balance, pair.replace("'", ""), payout);
+                uiWebView.evaluateJavascript(call, null);
+            });
+        }
+
+        @JavascriptInterface
+        public void backToMenu() {
+            runOnUiThread(() -> uiWebView.setVisibility(View.VISIBLE));
+        }
+    }
+
+    public class UiBridge {
+        @JavascriptInterface
+        public void showBrokerScreen(boolean showBroker) {
+            runOnUiThread(() -> {
+                uiWebView.setVisibility(showBroker ? View.GONE : View.VISIBLE);
+            });
+        }
+
+        @JavascriptInterface
+        public void executeOrder(String dir) {
+            runOnUiThread(() -> {
+                brokerWebView.evaluateJavascript("window.__skExecuteTrade('" + dir + "');", res -> {
+                    uiWebView.evaluateJavascript("if(window.onOrderAck) window.onOrderAck(" + res + ");", null);
+                });
+            });
+        }
+
+        @JavascriptInterface
+        public void setServiceState(boolean active, String statusText) {
+            Intent svc = new Intent(MainActivity.this, BotForegroundService.class);
+            if (active) {
+                svc.putExtra("status", statusText);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(svc);
+                } else {
+                    startService(svc);
+                }
+            } else {
+                stopService(svc);
+            }
+        }
+
+        @JavascriptInterface
+        public void saveConfig(String jsonStr) {
+            prefs.edit().putString("config", jsonStr).apply();
+        }
+
+        @JavascriptInterface
+        public String loadConfig() {
+            return prefs.getString("config", "{}");
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (uiWebView.getVisibility() == View.GONE) {
+            uiWebView.setVisibility(View.VISIBLE);
+        } else {
+            super.onBackPressed();
+        }
+    }
+}
