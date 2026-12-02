@@ -74,6 +74,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                CookieManager.getInstance().flush();
                 injectBrokerHook();
             }
         });
@@ -104,6 +105,7 @@ public class MainActivity extends AppCompatActivity {
                 "  }" +
                 "  if (window.__skInjected) return;" +
                 "  window.__skInjected = true;" +
+                "  window.__skLastClick = 0;" +
                 "  let lastSent = 0;" +
                 "  function parseNum(txt) {" +
                 "    const m = (txt || '').match(/([\\d,]+(?:\\.\\d{1,2})?)/);" +
@@ -171,13 +173,9 @@ public class MainActivity extends AppCompatActivity {
                 "    }" +
                 "    return origFill.call(this, text, x, y, ...args);" +
                 "  };" +
-                "  function fireTap(el) {" +
-                "    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(ev => {" +
-                "      el.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true, view: window }));" +
-                "    });" +
-                "    if (el.click) el.click();" +
-                "  }" +
                 "  window.__skExecuteTrade = function(dir) {" +
+                "    const now = Date.now();" +
+                "    if (now - window.__skLastClick < 2000) return 'LOCKED_SINGLE_SHOT';" +
                 "    const clsSels = dir === 'BUY' " +
                 "      ? ['.btn-call', '[class*=\"btn-call\"]', '[class*=\"action-high\"]', '[class*=\"button-call\"]'] " +
                 "      : ['.btn-put', '[class*=\"btn-put\"]', '[class*=\"action-low\"]', '[class*=\"button-put\"]'];" +
@@ -185,7 +183,11 @@ public class MainActivity extends AppCompatActivity {
                 "      const el = document.querySelector(s);" +
                 "      if (el) {" +
                 "        const r = el.getBoundingClientRect();" +
-                "        if (r.width >= 45 && r.height >= 25) { fireTap(el); return 'OK_' + dir; }" +
+                "        if (r.width >= 45 && r.height >= 25) {" +
+                "          window.__skLastClick = now;" +
+                "          el.click();" +
+                "          return 'OK_' + dir;" +
+                "        }" +
                 "      }" +
                 "    }" +
                 "    const keywords = dir === 'BUY' ? ['beli', 'buy', 'higher', 'call'] : ['jual', 'sell', 'lower', 'put'];" +
@@ -196,7 +198,8 @@ public class MainActivity extends AppCompatActivity {
                 "      const clean = (b.innerText || '').replace(/[^a-zA-Z\\s]/g, ' ').replace(/\\s+/g, ' ').trim().toLowerCase();" +
                 "      if (keywords.includes(clean)) {" +
                 "        const target = b.closest('button, a, [class*=\"btn\"]') || b;" +
-                "        fireTap(target);" +
+                "        window.__skLastClick = now;" +
+                "        target.click();" +
                 "        return 'OK_' + dir;" +
                 "      }" +
                 "    }" +
