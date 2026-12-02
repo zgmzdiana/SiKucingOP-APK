@@ -25,7 +25,7 @@
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
   body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); }
   .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-  .title { font-size: 18px; font-weight: 800; color: var(--accent); }
+  .title { font-size: 18px; font-weight: 800; color: var(--accent); display: flex; align-items: center; gap: 6px; }
   .badge { font-size: 11px; padding: 4px 8px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -35,10 +35,20 @@
   .btn-primary { background: var(--accent); color: #000; }
   .btn-stop { background: var(--sell); color: #fff; }
   .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .preset-btn {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 9px 10px; text-align: left; cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .preset-btn .p-title { font-size: 12px; font-weight: 700; display: block; }
+  .preset-btn .p-sub { font-size: 10px; color: var(--muted); display: block; margin-top: 2px; }
+  .preset-btn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .preset-btn.active .p-title { color: var(--accent); }
   .row-input { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
   .row-input:last-child { border-bottom: none; }
   input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; width: 95px; text-align: right; font-weight: 600; }
-  .log-box { max-height: 130px; overflow-y: auto; font-size: 12px; font-family: monospace; color: var(--muted); }
+  .log-box { max-height: 150px; overflow-y: auto; font-size: 12px; font-family: monospace; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -74,6 +84,31 @@
 <button class="btn btn-primary" id="btnToggle" onclick="toggleBot()">🐱 START AUTO-TRADING</button>
 
 <div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <span style="font-weight:700; color:var(--accent);">🎛️ Preset Racikan Cepat</span>
+    <span class="badge" id="activePresetBadge">Momentum Murni</span>
+  </div>
+  <div class="preset-grid">
+    <button type="button" class="preset-btn" data-preset="scalping" onclick="applyPreset('scalping')">
+      <span class="p-title">⚡ Scalping Cepat</span>
+      <span class="p-sub">Target 4 | Range 10 | CD 16s</span>
+    </button>
+    <button type="button" class="preset-btn active" data-preset="momentum" onclick="applyPreset('momentum')">
+      <span class="p-title">🌊 Momentum Murni</span>
+      <span class="p-sub">Target 6 | Range 18 | CD 18s</span>
+    </button>
+    <button type="button" class="preset-btn" data-preset="breakout" onclick="applyPreset('breakout')">
+      <span class="p-title">🚀 Breakout Tegas</span>
+      <span class="p-sub">Target 10 | Range 25 | CD 20s</span>
+    </button>
+    <button type="button" class="preset-btn" data-preset="defensif" onclick="applyPreset('defensif')">
+      <span class="p-title">🛡️ Defensif</span>
+      <span class="p-sub">Target 7 | Range 20 | TP $25</span>
+    </button>
+  </div>
+</div>
+
+<div class="card">
   <div style="font-weight:700; margin-bottom:6px; color:var(--accent);">⚙️ Pengaturan & Tema Tampilan</div>
   <div class="row-input">
     <span>🎨 Tema Tampilan</span>
@@ -86,31 +121,31 @@
   </div>
   <div class="row-input">
     <span>🎯 Target Points</span>
-    <input type="number" id="cfgPts" value="6" />
+    <input type="number" id="cfgPts" value="6" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>🦀 Anti-Sideways (Min Range)</span>
-    <input type="number" id="cfgSideways" value="18" />
+    <input type="number" id="cfgSideways" value="18" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>📊 Minimal Payout (%)</span>
-    <input type="number" id="cfgPayout" value="78" />
+    <input type="number" id="cfgPayout" value="90" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>⏳ Cooldown Entry (detik)</span>
-    <input type="number" id="cfgCd" value="18" />
+    <input type="number" id="cfgCd" value="18" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>💰 Auto Take-Profit ($)</span>
-    <input type="number" id="cfgTp" value="50" />
+    <input type="number" id="cfgTp" value="50" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>🛑 Auto Stop-Loss ($)</span>
-    <input type="number" id="cfgSl" value="30" />
+    <input type="number" id="cfgSl" value="30" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>💥 Max Loss Beruntun</span>
-    <input type="number" id="cfgConsec" value="3" />
+    <input type="number" id="cfgConsec" value="3" onchange="onManualInput()" />
   </div>
 </div>
 
@@ -120,6 +155,14 @@
 </div>
 
 <script>
+  const PRESETS = {
+    scalping: { name: "Scalping Cepat", pts: 4, sideways: 10, payout: 90, cd: 16, tp: 30, sl: 20, consec: 3 },
+    momentum: { name: "Momentum Murni", pts: 6, sideways: 18, payout: 90, cd: 18, tp: 50, sl: 30, consec: 3 },
+    breakout: { name: "Breakout Tegas", pts: 10, sideways: 25, payout: 92, cd: 20, tp: 60, sl: 35, consec: 2 },
+    defensif: { name: "Defensif", pts: 7, sideways: 20, payout: 92, cd: 22, tp: 25, sl: 15, consec: 2 }
+  };
+
+  let activePreset = 'momentum';
   let running = false;
   let startBalance = null, lastBalance = null;
   let wins = 0, losses = 0, consecLoss = 0;
@@ -127,10 +170,47 @@
   let refPrice = null, refTime = 0, holdStart = 0, holdDir = 0;
   let cooldownUntil = 0;
 
+  // Pelacakan 1 transaksi = 1 hasil (anti-animasi & akurat membaca loss)
+  let pendingTrade = null;
+  let observedBal = null;
+  let balStableSince = 0;
+
   function addLog(msg) {
     const box = document.getElementById('logBox');
     const t = new Date().toLocaleTimeString();
     box.innerHTML = `[${t}] ${msg}<br>` + box.innerHTML;
+  }
+
+  function updatePresetUI() {
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.preset === activePreset);
+    });
+    const badge = document.getElementById('activePresetBadge');
+    if (badge) {
+      badge.innerText = (activePreset && PRESETS[activePreset]) ? PRESETS[activePreset].name : 'Custom';
+    }
+  }
+
+  function applyPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    activePreset = key;
+    document.getElementById('cfgPts').value = p.pts;
+    document.getElementById('cfgSideways').value = p.sideways;
+    document.getElementById('cfgPayout').value = p.payout;
+    document.getElementById('cfgCd').value = p.cd;
+    document.getElementById('cfgTp').value = p.tp;
+    document.getElementById('cfgSl').value = p.sl;
+    document.getElementById('cfgConsec').value = p.consec;
+    updatePresetUI();
+    saveAllConfig();
+    addLog(`🎛️ Preset [${p.name}] aktif (Target ${p.pts} pts | Range ${p.sideways} | CD ${p.cd}s)`);
+  }
+
+  function onManualInput() {
+    activePreset = 'custom';
+    updatePresetUI();
+    saveAllConfig();
   }
 
   function applyTheme() {
@@ -141,6 +221,7 @@
 
   function saveAllConfig() {
     const cfg = {
+      preset: activePreset,
       theme: document.getElementById('cfgTheme').value,
       pts: +document.getElementById('cfgPts').value,
       sideways: +document.getElementById('cfgSideways').value,
@@ -168,6 +249,7 @@
       startBalance = lastBalance;
       wins = 0; losses = 0; consecLoss = 0;
       refPrice = null;
+      pendingTrade = null;
       btn.className = "btn btn-stop";
       btn.innerText = "🛑 STOP AUTO-TRADING";
       addLog("SiKucing mulai berburu sinyal!");
@@ -183,6 +265,9 @@
 
   window.onOrderAck = function(res) {
     addLog("Hasil klik internal: " + res);
+    if (res !== 'OK_BUY' && res !== 'OK_SELL') {
+      pendingTrade = null;
+    }
   };
 
   window.onBrokerTick = function(price, digits, balance, pair, payout) {
@@ -194,11 +279,30 @@
 
     if (balance >= 0) {
       if (startBalance === null) startBalance = balance;
-      if (running && lastBalance !== null && now > cooldownUntil && Math.abs(balance - lastBalance) > 0.01) {
-        const diff = balance - lastBalance;
-        if (diff > 0) { wins++; consecLoss = 0; addLog(`✅ WIN +${diff.toFixed(2)}`); }
-        else { losses++; consecLoss++; addLog(`❌ LOSS ${diff.toFixed(2)}`); }
+
+      if (observedBal === null || Math.abs(balance - observedBal) > 0.005) {
+        observedBal = balance;
+        balStableSince = now;
       }
+
+      if (pendingTrade !== null && now >= pendingTrade.evalAfter && (now - balStableSince >= 1200)) {
+        const netTrade = balance - pendingTrade.preBal;
+        if (Math.abs(netTrade) > 0.05) {
+          if (netTrade > 0) {
+            wins++;
+            consecLoss = 0;
+            addLog(`✅ WIN +${netTrade.toFixed(2)}`);
+          } else {
+            losses++;
+            consecLoss++;
+            addLog(`❌ LOSS ${netTrade.toFixed(2)}`);
+          }
+          pendingTrade = null;
+        } else if (now >= pendingTrade.evalAfter + 8000) {
+          pendingTrade = null;
+        }
+      }
+
       lastBalance = balance;
       document.getElementById('balNow').innerText = balance.toFixed(2);
       const net = balance - startBalance;
@@ -261,6 +365,14 @@
         const action = dir > 0 ? "BUY" : "SELL";
         cooldownUntil = now + (cfg.cd * 1000);
         holdStart = 0; refPrice = price;
+
+        if (lastBalance !== null) {
+          pendingTrade = {
+            preBal: lastBalance,
+            evalAfter: now + Math.max(cfg.cd * 1000, 15000)
+          };
+        }
+
         addLog(`⚡ EKSEKUSI ${action} (${diffPts} pts)`);
         if (window.AndroidUI) {
           AndroidUI.executeOrder(action);
@@ -276,6 +388,7 @@
     if (window.AndroidUI) {
       try {
         const saved = JSON.parse(AndroidUI.loadConfig());
+        if (saved.preset) { activePreset = saved.preset; }
         if (saved.theme) { document.getElementById('cfgTheme').value = saved.theme; applyTheme(); }
         if (saved.pts) document.getElementById('cfgPts').value = saved.pts;
         if (saved.sideways) document.getElementById('cfgSideways').value = saved.sideways;
@@ -284,6 +397,7 @@
         if (saved.tp) document.getElementById('cfgTp').value = saved.tp;
         if (saved.sl) document.getElementById('cfgSl').value = saved.sl;
         if (saved.consec) document.getElementById('cfgConsec').value = saved.consec;
+        updatePresetUI();
       } catch (e) {}
     }
   };
