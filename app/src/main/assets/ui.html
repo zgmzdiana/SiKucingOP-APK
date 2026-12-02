@@ -49,6 +49,11 @@
   .preset-btn .p-sub { font-size: 10px; color: var(--muted); display: block; margin-top: 2px; }
   .preset-btn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
   .preset-btn.active .p-title { color: var(--accent); }
+  .expiry-guide {
+    margin-top: 9px; padding: 7px 10px; border-radius: 8px;
+    background: var(--bg); border: 1px dashed var(--accent);
+    font-size: 11px; color: var(--accent); font-weight: 600;
+  }
   .row-input { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
   .row-input:last-child { border-bottom: none; }
   input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; width: 95px; text-align: right; font-weight: 600; }
@@ -105,21 +110,22 @@
   <div class="preset-grid">
     <button type="button" class="preset-btn" data-preset="scalping" onclick="applyPreset('scalping')">
       <span class="p-title">⚡ Scalping Cepat</span>
-      <span class="p-sub">Target 4 | Range 10 | CD 16s</span>
+      <span class="p-sub">Web 5s | CD 8s | 4 pts</span>
     </button>
     <button type="button" class="preset-btn active" data-preset="momentum" onclick="applyPreset('momentum')">
       <span class="p-title">🌊 Momentum Murni</span>
-      <span class="p-sub">Target 6 | Range 18 | CD 18s</span>
+      <span class="p-sub">Web 15s | CD 18s | 6 pts</span>
     </button>
     <button type="button" class="preset-btn" data-preset="breakout" onclick="applyPreset('breakout')">
       <span class="p-title">🚀 Breakout Tegas</span>
-      <span class="p-sub">Target 10 | Range 25 | CD 20s</span>
+      <span class="p-sub">Web 30s | CD 33s | 10 pts</span>
     </button>
     <button type="button" class="preset-btn" data-preset="defensif" onclick="applyPreset('defensif')">
       <span class="p-title">🛡️ Defensif</span>
-      <span class="p-sub">Target 7 | Range 20 | TP $25</span>
+      <span class="p-sub">Web 15s | CD 20s | 7 pts</span>
     </button>
   </div>
+  <div class="expiry-guide" id="presetExpiryGuide">⏱️ Pasang Waktu di Pocket Option: 00:00:15 (Cooldown Bot: 18s)</div>
 </div>
 
 <div class="card">
@@ -137,13 +143,13 @@
     <span>📊 Mode Filter Sentimen</span>
     <select id="cfgSentMode" onchange="onManualInput()" style="width:135px; text-align:left;">
       <option value="off">Nonaktif (OFF)</option>
-      <option value="follow">Searah Mayoritas</option>
+      <option value="follow" selected>Searah Mayoritas</option>
       <option value="contra">Lawan (Anti-OTC)</option>
     </select>
   </div>
   <div class="row-input">
     <span>📈 Batas Sentimen (%)</span>
-    <input type="number" id="cfgSentMin" value="65" onchange="onManualInput()" />
+    <input type="number" id="cfgSentMin" value="60" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>🎯 Target Points</span>
@@ -182,10 +188,10 @@
 
 <script>
   const PRESETS = {
-    scalping: { name: "Scalping Cepat", pts: 4, sideways: 10, payout: 90, cd: 16, tp: 30, sl: 20, consec: 3, sentMode: "off", sentMin: 65 },
-    momentum: { name: "Momentum Murni", pts: 6, sideways: 18, payout: 90, cd: 18, tp: 50, sl: 30, consec: 3, sentMode: "follow", sentMin: 60 },
-    breakout: { name: "Breakout Tegas", pts: 10, sideways: 25, payout: 92, cd: 20, tp: 60, sl: 35, consec: 2, sentMode: "follow", sentMin: 65 },
-    defensif: { name: "Defensif", pts: 7, sideways: 20, payout: 92, cd: 22, tp: 25, sl: 15, consec: 2, sentMode: "contra", sentMin: 72 }
+    scalping: { name: "Scalping Cepat", expiry: "00:00:05", pts: 4, sideways: 10, payout: 90, cd: 8, tp: 30, sl: 20, consec: 3, sentMode: "off", sentMin: 65 },
+    momentum: { name: "Momentum Murni", expiry: "00:00:15", pts: 6, sideways: 18, payout: 90, cd: 18, tp: 50, sl: 30, consec: 3, sentMode: "follow", sentMin: 60 },
+    breakout: { name: "Breakout Tegas", expiry: "00:00:30", pts: 10, sideways: 25, payout: 92, cd: 33, tp: 60, sl: 35, consec: 2, sentMode: "follow", sentMin: 65 },
+    defensif: { name: "Defensif", expiry: "00:00:15", pts: 7, sideways: 20, payout: 92, cd: 20, tp: 25, sl: 15, consec: 2, sentMode: "contra", sentMin: 72 }
   };
 
   let activePreset = 'momentum';
@@ -211,8 +217,14 @@
       btn.classList.toggle('active', btn.dataset.preset === activePreset);
     });
     const badge = document.getElementById('activePresetBadge');
-    if (badge) {
-      badge.innerText = (activePreset && PRESETS[activePreset]) ? PRESETS[activePreset].name : 'Custom';
+    const guide = document.getElementById('presetExpiryGuide');
+    const cdVal = document.getElementById('cfgCd').value;
+    if (activePreset && PRESETS[activePreset]) {
+      badge.innerText = PRESETS[activePreset].name;
+      guide.innerText = `⏱️ Pasang Waktu di Pocket Option: ${PRESETS[activePreset].expiry} (Cooldown Bot: ${cdVal}s)`;
+    } else {
+      badge.innerText = 'Custom';
+      guide.innerText = `⏱️ Custom: Pastikan Waktu Pocket Option 2–3s lebih cepat dari Cooldown (${cdVal}s)`;
     }
   }
 
@@ -231,7 +243,7 @@
     document.getElementById('cfgSentMin').value = p.sentMin;
     updatePresetUI();
     saveAllConfig();
-    addLog(`🎛️ Preset [${p.name}] aktif (Sentimen: ${p.sentMode.toUpperCase()} >= ${p.sentMin}%)`);
+    addLog(`🎛️ Preset [${p.name}] aktif -> Set Waktu PO: ${p.expiry} (CD ${p.cd}s)`);
   }
 
   function onManualInput() {
@@ -319,20 +331,30 @@
         balStableSince = now;
       }
 
-      if (pendingTrade !== null && now >= pendingTrade.evalAfter && (now - balStableSince >= 1200)) {
-        const netTrade = balance - pendingTrade.preBal;
-        if (Math.abs(netTrade) > 0.05) {
-          if (netTrade > 0) {
+      if (pendingTrade !== null) {
+        if (!pendingTrade.deducted && balance < pendingTrade.preBal - 0.05) {
+          pendingTrade.deducted = true;
+          pendingTrade.stake = pendingTrade.preBal - balance;
+          pendingTrade.postStakeBal = balance;
+        }
+
+        if (pendingTrade.deducted && balance > pendingTrade.postStakeBal + 0.05 && (now - balStableSince >= 350)) {
+          const netTrade = balance - pendingTrade.preBal;
+          if (netTrade > 0.05) {
             wins++;
             consecLoss = 0;
             addLog(`✅ WIN +${netTrade.toFixed(2)}`);
           } else {
-            losses++;
-            consecLoss++;
-            addLog(`❌ LOSS ${netTrade.toFixed(2)}`);
+            addLog(`⚖️ DRAW 0.00`);
           }
           pendingTrade = null;
-        } else if (now >= pendingTrade.evalAfter + 8000) {
+        } else if (now >= pendingTrade.deadline && (now - balStableSince >= 350)) {
+          const lossAmt = pendingTrade.deducted ? -pendingTrade.stake : (balance - pendingTrade.preBal);
+          if (lossAmt < -0.05) {
+            losses++;
+            consecLoss++;
+            addLog(`❌ LOSS ${lossAmt.toFixed(2)}`);
+          }
           pendingTrade = null;
         }
       }
@@ -395,7 +417,6 @@
       const dir = diffPts > 0 ? 1 : -1;
       const action = dir > 0 ? "BUY" : "SELL";
 
-      // Validasi Filter Bar Sentimen Broker
       if (cfg.sentMode === 'follow') {
         const alignedSent = action === 'BUY' ? bSent : sSent;
         if (alignedSent < cfg.sentMin) {
@@ -415,13 +436,17 @@
       if (holdStart === 0 || dir !== holdDir) {
         holdStart = now; holdDir = dir;
       } else if (now - holdStart >= 150) {
-        cooldownUntil = now + (cfg.cd * 1000);
+        const cdMs = Math.max(cfg.cd, 5) * 1000;
+        cooldownUntil = now + cdMs;
         holdStart = 0; refPrice = price;
 
         if (lastBalance !== null) {
           pendingTrade = {
             preBal: lastBalance,
-            evalAfter: now + Math.max(cfg.cd * 1000, 15000)
+            postStakeBal: lastBalance,
+            stake: 0,
+            deducted: false,
+            deadline: now + cdMs
           };
         }
 
