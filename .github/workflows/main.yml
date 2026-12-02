@@ -18,11 +18,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Download Gradle 8.5 & Build Debug APK
         run: |
+          yes | /usr/local/lib/android/sdk/cmdline-tools/*/bin/sdkmanager --licenses > /dev/null 2>&1 || true
           wget -q https://services.gradle.org/distributions/gradle-8.5-bin.zip
           unzip -q gradle-8.5-bin.zip
           ./gradle-8.5/bin/gradle assembleDebug --no-daemon
