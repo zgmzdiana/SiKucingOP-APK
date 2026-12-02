@@ -106,12 +106,12 @@ public class MainActivity extends AppCompatActivity {
                 "  window.__skInjected = true;" +
                 "  let lastSent = 0;" +
                 "  function readBalance() {" +
-                "    const sels = ['.balance-info__value', '.js-balance-demo', '.js-balance-real', '[class*="balance"]'];" +
+                "    const sels = ['.balance-info__value', '.js-balance-demo', '.js-balance-real', '[class*=\"balance\"]'];" +
                 "    for (const s of sels) {" +
                 "      const els = document.querySelectorAll(s);" +
                 "      for (const el of els) {" +
                 "        const txt = (el.innerText || '').trim();" +
-                "        const m = txt.match(/([\d,]+\.\d{2})/);" +
+                "        const m = txt.match(/([\\d,]+\\.\\d{2})/);" +
                 "        if (m) return parseFloat(m[1].replace(/,/g, ''));" +
                 "      }" +
                 "    }" +
@@ -119,12 +119,12 @@ public class MainActivity extends AppCompatActivity {
                 "  }" +
                 "  function readPairAndPayout() {" +
                 "    let pair = 'OTC LIVE', payout = 85;" +
-                "    const pEl = document.querySelector('.current-symbol, [class*="current-symbol"]');" +
-                "    if (pEl) pair = pEl.innerText.trim().split('\n')[0];" +
+                "    const pEl = document.querySelector('.current-symbol, [class*=\"current-symbol\"]');" +
+                "    if (pEl) pair = pEl.innerText.trim().split('\\n')[0];" +
                 "    const all = document.querySelectorAll('span, div, b');" +
                 "    for (const el of all) {" +
                 "      if (el.children.length === 0) {" +
-                "        const m = (el.innerText || '').trim().match(/^\+?(\d{2,3})%$/);" +
+                "        const m = (el.innerText || '').trim().match(/^\\+?(\\d{2,3})%$/);" +
                 "        if (m) { payout = parseInt(m[1], 10); break; }" +
                 "      }" +
                 "    }" +
@@ -134,7 +134,7 @@ public class MainActivity extends AppCompatActivity {
                 "  CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {" +
                 "    const str = String(text).trim();" +
                 "    const col = String(this.fillStyle || '').toLowerCase();" +
-                "    if (/^\d+\.\d{2,6}$/.test(str) && col === '#ffffff') {" +
+                "    if (/^\\d+\\.\\d{2,6}$/.test(str) && col === '#ffffff') {" +
                 "      const now = Date.now();" +
                 "      if (now - lastSent > 60) {" +
                 "        lastSent = now;" +
@@ -154,7 +154,7 @@ public class MainActivity extends AppCompatActivity {
                 "      const r = b.getBoundingClientRect();" +
                 "      if (r.width < 45 || r.height < 25) continue;" +
                 "      const t = (b.innerText || '').trim().toLowerCase();" +
-                "      if (keywords.some(k => t === k || t.startsWith(k + '\n'))) {" +
+                "      if (keywords.some(k => t === k || t.startsWith(k + '\\n'))) {" +
                 "        b.click();" +
                 "        return 'OK_' + dir;" +
                 "      }" +
