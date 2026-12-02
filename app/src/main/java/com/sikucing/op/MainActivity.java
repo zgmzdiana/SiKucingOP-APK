@@ -105,14 +105,38 @@ public class MainActivity extends AppCompatActivity {
                 "  if (window.__skInjected) return;" +
                 "  window.__skInjected = true;" +
                 "  let lastSent = 0;" +
+                "  function parseNum(txt) {" +
+                "    const m = (txt || '').match(/([\\d,]+(?:\\.\\d{1,2})?)/);" +
+                "    if (!m) return -1;" +
+                "    const v = parseFloat(m[1].replace(/,/g, ''));" +
+                "    return isNaN(v) ? -1 : v;" +
+                "  }" +
                 "  function readBalance() {" +
                 "    const sels = ['.balance-info__value', '.js-balance-demo', '.js-balance-real', '[class*=\"balance\"]'];" +
                 "    for (const s of sels) {" +
                 "      const els = document.querySelectorAll(s);" +
                 "      for (const el of els) {" +
-                "        const txt = (el.innerText || '').trim();" +
-                "        const m = txt.match(/([\\d,]+\\.\\d{2})/);" +
-                "        if (m) return parseFloat(m[1].replace(/,/g, ''));" +
+                "        const r = el.getBoundingClientRect();" +
+                "        if (r.width === 0 || r.top > 120) continue;" +
+                "        const lines = (el.innerText || '').split('\\n');" +
+                "        for (const ln of lines) {" +
+                "          const t = ln.trim();" +
+                "          if (/^[\\$€£Rp\\s]*[\\d,]+(?:\\.\\d{1,2})?$/.test(t)) {" +
+                "            const v = parseNum(t);" +
+                "            if (v >= 0) return v;" +
+                "          }" +
+                "        }" +
+                "      }" +
+                "    }" +
+                "    const topEls = document.querySelectorAll('div, span, b, strong');" +
+                "    for (const el of topEls) {" +
+                "      if (el.children.length > 0) continue;" +
+                "      const r = el.getBoundingClientRect();" +
+                "      if (r.width === 0 || r.top < 15 || r.top > 95 || r.left < 120) continue;" +
+                "      const t = (el.innerText || '').trim();" +
+                "      if (/^[\\$€£Rp\\s]*[\\d,]+(?:\\.\\d{1,2})?$/.test(t)) {" +
+                "        const v = parseNum(t);" +
+                "        if (v >= 0) return v;" +
                 "      }" +
                 "    }" +
                 "    return -1;" +
@@ -147,15 +171,32 @@ public class MainActivity extends AppCompatActivity {
                 "    }" +
                 "    return origFill.call(this, text, x, y, ...args);" +
                 "  };" +
+                "  function fireTap(el) {" +
+                "    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(ev => {" +
+                "      el.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true, view: window }));" +
+                "    });" +
+                "    if (el.click) el.click();" +
+                "  }" +
                 "  window.__skExecuteTrade = function(dir) {" +
+                "    const clsSels = dir === 'BUY' " +
+                "      ? ['.btn-call', '[class*=\"btn-call\"]', '[class*=\"action-high\"]', '[class*=\"button-call\"]'] " +
+                "      : ['.btn-put', '[class*=\"btn-put\"]', '[class*=\"action-low\"]', '[class*=\"button-put\"]'];" +
+                "    for (const s of clsSels) {" +
+                "      const el = document.querySelector(s);" +
+                "      if (el) {" +
+                "        const r = el.getBoundingClientRect();" +
+                "        if (r.width >= 45 && r.height >= 25) { fireTap(el); return 'OK_' + dir; }" +
+                "      }" +
+                "    }" +
                 "    const keywords = dir === 'BUY' ? ['beli', 'buy', 'higher', 'call'] : ['jual', 'sell', 'lower', 'put'];" +
                 "    const btns = Array.from(document.querySelectorAll('button, a, div'));" +
                 "    for (const b of btns) {" +
                 "      const r = b.getBoundingClientRect();" +
-                "      if (r.width < 45 || r.height < 25) continue;" +
-                "      const t = (b.innerText || '').trim().toLowerCase();" +
-                "      if (keywords.some(k => t === k || t.startsWith(k + '\\n'))) {" +
-                "        b.click();" +
+                "      if (r.width < 60 || r.height < 30 || r.top < 250) continue;" +
+                "      const clean = (b.innerText || '').replace(/[^a-zA-Z\\s]/g, ' ').replace(/\\s+/g, ' ').trim().toLowerCase();" +
+                "      if (keywords.includes(clean)) {" +
+                "        const target = b.closest('button, a, [class*=\"btn\"]') || b;" +
+                "        fireTap(target);" +
                 "        return 'OK_' + dir;" +
                 "      }" +
                 "    }" +
