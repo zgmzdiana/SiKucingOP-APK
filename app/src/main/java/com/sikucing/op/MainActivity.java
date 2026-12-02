@@ -144,17 +144,29 @@ public class MainActivity extends AppCompatActivity {
                 "    return -1;" +
                 "  }" +
                 "  function readPairAndPayout() {" +
-                "    let pair = 'OTC LIVE', payout = 85;" +
+                "    let pair = 'OTC LIVE', payout = 85, buySent = 50;" +
                 "    const pEl = document.querySelector('.current-symbol, [class*=\"current-symbol\"]');" +
                 "    if (pEl) pair = pEl.innerText.trim().split('\\n')[0];" +
-                "    const all = document.querySelectorAll('span, div, b');" +
-                "    for (const el of all) {" +
-                "      if (el.children.length === 0) {" +
-                "        const m = (el.innerText || '').trim().match(/^\\+?(\\d{2,3})%$/);" +
+                "    const blocks = document.querySelectorAll('div, span, p');" +
+                "    for (const el of blocks) {" +
+                "      const txt = (el.innerText || '').trim();" +
+                "      if ((txt.includes('Pembayaran') || txt.includes('Keuntungan') || txt.includes('Payout') || txt.includes('Profit')) && txt.length < 90) {" +
+                "        const m = txt.match(/\\+(\\d{2,3})%/);" +
                 "        if (m) { payout = parseInt(m[1], 10); break; }" +
                 "      }" +
                 "    }" +
-                "    return { pair, payout };" +
+                "    const leaves = document.querySelectorAll('span, div, b');" +
+                "    for (const el of leaves) {" +
+                "      if (el.children.length > 0) continue;" +
+                "      const r = el.getBoundingClientRect();" +
+                "      if (r.width === 0 || r.left > 120 || r.top < 250) continue;" +
+                "      const t = (el.innerText || '').trim();" +
+                "      if (/^\\d{1,2}%$/.test(t)) {" +
+                "        buySent = parseInt(t.replace('%', ''), 10);" +
+                "        break;" +
+                "      }" +
+                "    }" +
+                "    return { pair, payout, buySent };" +
                 "  }" +
                 "  const origFill = CanvasRenderingContext2D.prototype.fillText;" +
                 "  CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {" +
@@ -168,7 +180,7 @@ public class MainActivity extends AppCompatActivity {
                 "        const digits = str.split('.')[1].length;" +
                 "        const bal = readBalance();" +
                 "        const meta = readPairAndPayout();" +
-                "        AndroidBroker.onTick(val, digits, bal, meta.pair, meta.payout);" +
+                "        AndroidBroker.onTick(val, digits, bal, meta.pair, meta.payout, meta.buySent);" +
                 "      }" +
                 "    }" +
                 "    return origFill.call(this, text, x, y, ...args);" +
@@ -211,11 +223,11 @@ public class MainActivity extends AppCompatActivity {
 
     public class BrokerBridge {
         @JavascriptInterface
-        public void onTick(double price, int digits, double balance, String pair, int payout) {
+        public void onTick(double price, int digits, double balance, String pair, int payout, int buySent) {
             runOnUiThread(() -> {
                 String call = String.format(java.util.Locale.US,
-                        "if(window.onBrokerTick) window.onBrokerTick(%f, %d, %f, '%s', %d);",
-                        price, digits, balance, pair.replace("'", ""), payout);
+                        "if(window.onBrokerTick) window.onBrokerTick(%f, %d, %f, '%s', %d, %d);",
+                        price, digits, balance, pair.replace("'", ""), payout, buySent);
                 uiWebView.evaluateJavascript(call, null);
             });
         }
