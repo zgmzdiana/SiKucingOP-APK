@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>SiKucing OP</title>
+<style>
+  :root {
+    --bg: #0b0f19; --card: #131a2a; --border: #1f2b44;
+    --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8;
+    --buy: #10b981; --sell: #ef4444;
+  }
+  [data-theme="pastel"] {
+    --bg: #1e1824; --card: #2a2133; --border: #433452;
+    --text: #fdf2f8; --muted: #d8b4fe; --accent: #f472b6;
+  }
+  [data-theme="gold"] {
+    --bg: #12100c; --card: #1d1912; --border: #3a301f;
+    --text: #fefce8; --muted: #d6c59c; --accent: #f59e0b;
+  }
+  [data-theme="amoled"] {
+    --bg: #000000; --card: #0c0c0c; --border: #222222;
+    --text: #ffffff; --muted: #888888; --accent: #22c55e;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .title { font-size: 18px; font-weight: 800; color: var(--accent); }
+  .badge { font-size: 11px; padding: 4px 8px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat-label { font-size: 11px; color: var(--muted); }
+  .stat-val { font-size: 16px; font-weight: 700; margin-top: 2px; }
+  .btn { width: 100%; padding: 13px; border: none; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 8px; }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-stop { background: var(--sell); color: #fff; }
+  .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .row-input { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .row-input:last-child { border-bottom: none; }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; width: 95px; text-align: right; font-weight: 600; }
+  .log-box { max-height: 130px; overflow-y: auto; font-size: 12px; font-family: monospace; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="title">🐱 SiKucing OP Pro</div>
+  <div class="badge" id="feedStatus">Feed: Menunggu Login 🔴</div>
+</div>
+
+<div class="card">
+  <div class="grid-2">
+    <div>
+      <div class="stat-label">SISA SALDO (DOM LIVE)</div>
+      <div class="stat-val" id="balNow">0.00</div>
+    </div>
+    <div>
+      <div class="stat-label">NET PROFIT / MINUS</div>
+      <div class="stat-val" id="netPnl">0.00</div>
+    </div>
+    <div>
+      <div class="stat-label">PAIR & PAYOUT</div>
+      <div class="stat-val" id="pairInfo">-</div>
+    </div>
+    <div>
+      <div class="stat-label">STATISTIK WINRATE</div>
+      <div class="stat-val" id="wrInfo">0W - 0L (0%)</div>
+    </div>
+  </div>
+  <div style="margin-top:10px; font-size:12px; color:var(--accent);" id="radarText">📡 Siap berburu. Login ke Pocket Option terlebih dahulu.</div>
+</div>
+
+<button class="btn btn-outline" onclick="openBroker()">🔐 Buka Layar Pocket Option (Login / Cek Chart)</button>
+<button class="btn btn-primary" id="btnToggle" onclick="toggleBot()">🐱 START AUTO-TRADING</button>
+
+<div class="card">
+  <div style="font-weight:700; margin-bottom:6px; color:var(--accent);">⚙️ Pengaturan & Tema Tampilan</div>
+  <div class="row-input">
+    <span>🎨 Tema Tampilan</span>
+    <select id="cfgTheme" onchange="applyTheme()" style="width:130px; text-align:left;">
+      <option value="cyber">Cyber Neon</option>
+      <option value="pastel">Cat Pastel</option>
+      <option value="gold">Gold Executive</option>
+      <option value="amoled">AMOLED Black</option>
+    </select>
+  </div>
+  <div class="row-input">
+    <span>🎯 Target Points</span>
+    <input type="number" id="cfgPts" value="6" />
+  </div>
+  <div class="row-input">
+    <span>🦀 Anti-Sideways (Min Range)</span>
+    <input type="number" id="cfgSideways" value="18" />
+  </div>
+  <div class="row-input">
+    <span>📊 Minimal Payout (%)</span>
+    <input type="number" id="cfgPayout" value="78" />
+  </div>
+  <div class="row-input">
+    <span>⏳ Cooldown Entry (detik)</span>
+    <input type="number" id="cfgCd" value="18" />
+  </div>
+  <div class="row-input">
+    <span>💰 Auto Take-Profit ($)</span>
+    <input type="number" id="cfgTp" value="50" />
+  </div>
+  <div class="row-input">
+    <span>🛑 Auto Stop-Loss ($)</span>
+    <input type="number" id="cfgSl" value="30" />
+  </div>
+  <div class="row-input">
+    <span>💥 Max Loss Beruntun</span>
+    <input type="number" id="cfgConsec" value="3" />
+  </div>
+</div>
+
+<div class="card">
+  <div style="font-weight:700; margin-bottom:6px;">📝 Log Eksekusi SiKucing</div>
+  <div class="log-box" id="logBox">Menunggu aktivitas...</div>
+</div>
+
+<script>
+  let running = false;
+  let startBalance = null, lastBalance = null;
+  let wins = 0, losses = 0, consecLoss = 0;
+  let history = [];
+  let refPrice = null, refTime = 0, holdStart = 0, holdDir = 0;
+  let cooldownUntil = 0;
+
+  function addLog(msg) {
+    const box = document.getElementById('logBox');
+    const t = new Date().toLocaleTimeString();
+    box.innerHTML = `[${t}] ${msg}<br>` + box.innerHTML;
+  }
+
+  function applyTheme() {
+    const th = document.getElementById('cfgTheme').value;
+    document.body.setAttribute('data-theme', th === 'cyber' ? '' : th);
+    saveAllConfig();
+  }
+
+  function saveAllConfig() {
+    const cfg = {
+      theme: document.getElementById('cfgTheme').value,
+      pts: +document.getElementById('cfgPts').value,
+      sideways: +document.getElementById('cfgSideways').value,
+      payout: +document.getElementById('cfgPayout').value,
+      cd: +document.getElementById('cfgCd').value,
+      tp: +document.getElementById('cfgTp').value,
+      sl: +document.getElementById('cfgSl').value,
+      consec: +document.getElementById('cfgConsec').value
+    };
+    if (window.AndroidUI) AndroidUI.saveConfig(JSON.stringify(cfg));
+    return cfg;
+  }
+
+  function openBroker() {
+    if (window.AndroidUI) AndroidUI.showBrokerScreen(true);
+    addLog("Membuka layar Pocket Option (tekan tombol biru 'Menu SiKucing' untuk kembali).");
+  }
+
+  function toggleBot() {
+    running = !running;
+    const btn = document.getElementById('btnToggle');
+    saveAllConfig();
+
+    if (running) {
+      startBalance = lastBalance;
+      wins = 0; losses = 0; consecLoss = 0;
+      refPrice = null;
+      btn.className = "btn btn-stop";
+      btn.innerText = "🛑 STOP AUTO-TRADING";
+      addLog("SiKucing mulai berburu sinyal!");
+      if (window.AndroidUI) AndroidUI.setServiceState(true, "Memantau grafik & siap entry...");
+    } else {
+      btn.className = "btn btn-primary";
+      btn.innerText = "🐱 START AUTO-TRADING";
+      document.getElementById('radarText').innerText = "⏸️ Bot berhenti (Standby).";
+      addLog("Bot dihentikan.");
+      if (window.AndroidUI) AndroidUI.setServiceState(false, "");
+    }
+  }
+
+  window.onOrderAck = function(res) {
+    addLog("Hasil klik internal: " + res);
+  };
+
+  window.onBrokerTick = function(price, digits, balance, pair, payout) {
+    const now = Date.now();
+    const mult = Math.pow(10, digits);
+
+    document.getElementById('feedStatus').innerText = `Live: ${price.toFixed(digits)} 🟢`;
+    document.getElementById('pairInfo').innerText = `${pair} (+${payout}%)`;
+
+    if (balance >= 0) {
+      if (startBalance === null) startBalance = balance;
+      if (running && lastBalance !== null && now > cooldownUntil && Math.abs(balance - lastBalance) > 0.01) {
+        const diff = balance - lastBalance;
+        if (diff > 0) { wins++; consecLoss = 0; addLog(`✅ WIN +${diff.toFixed(2)}`); }
+        else { losses++; consecLoss++; addLog(`❌ LOSS ${diff.toFixed(2)}`); }
+      }
+      lastBalance = balance;
+      document.getElementById('balNow').innerText = balance.toFixed(2);
+      const net = balance - startBalance;
+      document.getElementById('netPnl').innerText = (net >= 0 ? "+" : "") + net.toFixed(2);
+      const tot = wins + losses;
+      const wr = tot ? ((wins / tot) * 100).toFixed(1) : 0;
+      document.getElementById('wrInfo').innerText = `${wins}W - ${losses}L (${wr}%)`;
+    }
+
+    history.push({ t: now, p: price });
+    history = history.filter(x => now - x.t <= 25000);
+
+    if (!running) return;
+    const cfg = saveAllConfig();
+
+    if (startBalance !== null && lastBalance !== null) {
+      const net = lastBalance - startBalance;
+      if (cfg.tp > 0 && net >= cfg.tp) { addLog("🎯 Auto Take-Profit tercapai!"); toggleBot(); return; }
+      if (cfg.sl > 0 && net <= -Math.abs(cfg.sl)) { addLog("🛑 Auto Stop-Loss terpicu!"); toggleBot(); return; }
+      if (cfg.consec > 0 && consecLoss >= cfg.consec) { addLog("💥 Rem Loss Beruntun terpicu!"); toggleBot(); return; }
+    }
+
+    if (now < cooldownUntil) {
+      const sisa = Math.ceil((cooldownUntil - now) / 1000);
+      document.getElementById('radarText').innerText = `⏳ Cooldown ${sisa}s (menunggu hasil transaksi)...`;
+      refPrice = price; refTime = now;
+      return;
+    }
+
+    if (payout < cfg.payout) {
+      document.getElementById('radarText').innerText = `📉 Payout rendah (${payout}% < ${cfg.payout}%), menahan entry...`;
+      refPrice = price; refTime = now;
+      return;
+    }
+
+    const prices = history.map(x => x.p);
+    const hi = Math.max(...prices), lo = Math.min(...prices);
+    const rangePts = Math.round((hi - lo) * mult);
+    if (prices.length < 8 || rangePts < cfg.sideways) {
+      document.getElementById('radarText').innerText = `🦀 Sideways (Range ${rangePts} < ${cfg.sideways} pts), menunggu breakout...`;
+      refPrice = price; refTime = now;
+      return;
+    }
+
+    if (refPrice === null || (now - refTime > 3000 && holdStart === 0)) {
+      refPrice = price; refTime = now;
+      return;
+    }
+
+    const diffPts = Math.round((price - refPrice) * mult);
+    if (Math.abs(diffPts) > 18) { refPrice = price; refTime = now; holdStart = 0; return; }
+
+    document.getElementById('radarText').innerText = `🌊 Radar Aktif (Range ${rangePts} pts) | Gerak: ${diffPts} pts`;
+
+    if (Math.abs(diffPts) >= cfg.pts) {
+      const dir = diffPts > 0 ? 1 : -1;
+      if (holdStart === 0 || dir !== holdDir) {
+        holdStart = now; holdDir = dir;
+      } else if (now - holdStart >= 150) {
+        const action = dir > 0 ? "BUY" : "SELL";
+        cooldownUntil = now + (cfg.cd * 1000);
+        holdStart = 0; refPrice = price;
+        addLog(`⚡ EKSEKUSI ${action} (${diffPts} pts)`);
+        if (window.AndroidUI) {
+          AndroidUI.executeOrder(action);
+          AndroidUI.setServiceState(true, `Entry ${action} @ ${price.toFixed(digits)}`);
+        }
+      }
+    } else {
+      holdStart = 0;
+    }
+  };
+
+  window.onload = function() {
+    if (window.AndroidUI) {
+      try {
+        const saved = JSON.parse(AndroidUI.loadConfig());
+        if (saved.theme) { document.getElementById('cfgTheme').value = saved.theme; applyTheme(); }
+        if (saved.pts) document.getElementById('cfgPts').value = saved.pts;
+        if (saved.sideways) document.getElementById('cfgSideways').value = saved.sideways;
+        if (saved.payout) document.getElementById('cfgPayout').value = saved.payout;
+        if (saved.cd) document.getElementById('cfgCd').value = saved.cd;
+        if (saved.tp) document.getElementById('cfgTp').value = saved.tp;
+        if (saved.sl) document.getElementById('cfgSl').value = saved.sl;
+        if (saved.consec) document.getElementById('cfgConsec').value = saved.consec;
+      } catch (e) {}
+    }
+  };
+</script>
+</body>
+</html>
