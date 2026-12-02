@@ -31,6 +31,10 @@
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .stat-label { font-size: 11px; color: var(--muted); }
   .stat-val { font-size: 16px; font-weight: 700; margin-top: 2px; }
+  .sent-bar-wrap { margin-top: 10px; }
+  .sent-labels { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; margin-bottom: 4px; }
+  .sent-track { height: 7px; border-radius: 99px; background: var(--sell); overflow: hidden; }
+  .sent-fill { height: 100%; background: var(--buy); width: 50%; transition: width 0.25s ease; }
   .btn { width: 100%; padding: 13px; border: none; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 8px; }
   .btn-primary { background: var(--accent); color: #000; }
   .btn-stop { background: var(--sell); color: #fff; }
@@ -77,6 +81,16 @@
       <div class="stat-val" id="wrInfo">0W - 0L (0%)</div>
     </div>
   </div>
+
+  <div class="sent-bar-wrap">
+    <div class="sent-labels">
+      <span style="color:var(--buy);" id="sentBuyText">🟢 BUY 50%</span>
+      <span style="color:var(--muted);">SENTIMEN BROKER</span>
+      <span style="color:var(--sell);" id="sentSellText">50% SELL 🔴</span>
+    </div>
+    <div class="sent-track"><div class="sent-fill" id="sentFill"></div></div>
+  </div>
+
   <div style="margin-top:10px; font-size:12px; color:var(--accent);" id="radarText">📡 Siap berburu. Login ke Pocket Option terlebih dahulu.</div>
 </div>
 
@@ -120,6 +134,18 @@
     </select>
   </div>
   <div class="row-input">
+    <span>📊 Mode Filter Sentimen</span>
+    <select id="cfgSentMode" onchange="onManualInput()" style="width:135px; text-align:left;">
+      <option value="off">Nonaktif (OFF)</option>
+      <option value="follow">Searah Mayoritas</option>
+      <option value="contra">Lawan (Anti-OTC)</option>
+    </select>
+  </div>
+  <div class="row-input">
+    <span>📈 Batas Sentimen (%)</span>
+    <input type="number" id="cfgSentMin" value="65" onchange="onManualInput()" />
+  </div>
+  <div class="row-input">
     <span>🎯 Target Points</span>
     <input type="number" id="cfgPts" value="6" onchange="onManualInput()" />
   </div>
@@ -128,7 +154,7 @@
     <input type="number" id="cfgSideways" value="18" onchange="onManualInput()" />
   </div>
   <div class="row-input">
-    <span>📊 Minimal Payout (%)</span>
+    <span>💰 Minimal Payout (%)</span>
     <input type="number" id="cfgPayout" value="90" onchange="onManualInput()" />
   </div>
   <div class="row-input">
@@ -136,7 +162,7 @@
     <input type="number" id="cfgCd" value="18" onchange="onManualInput()" />
   </div>
   <div class="row-input">
-    <span>💰 Auto Take-Profit ($)</span>
+    <span>🏆 Auto Take-Profit ($)</span>
     <input type="number" id="cfgTp" value="50" onchange="onManualInput()" />
   </div>
   <div class="row-input">
@@ -156,10 +182,10 @@
 
 <script>
   const PRESETS = {
-    scalping: { name: "Scalping Cepat", pts: 4, sideways: 10, payout: 90, cd: 16, tp: 30, sl: 20, consec: 3 },
-    momentum: { name: "Momentum Murni", pts: 6, sideways: 18, payout: 90, cd: 18, tp: 50, sl: 30, consec: 3 },
-    breakout: { name: "Breakout Tegas", pts: 10, sideways: 25, payout: 92, cd: 20, tp: 60, sl: 35, consec: 2 },
-    defensif: { name: "Defensif", pts: 7, sideways: 20, payout: 92, cd: 22, tp: 25, sl: 15, consec: 2 }
+    scalping: { name: "Scalping Cepat", pts: 4, sideways: 10, payout: 90, cd: 16, tp: 30, sl: 20, consec: 3, sentMode: "off", sentMin: 65 },
+    momentum: { name: "Momentum Murni", pts: 6, sideways: 18, payout: 90, cd: 18, tp: 50, sl: 30, consec: 3, sentMode: "follow", sentMin: 60 },
+    breakout: { name: "Breakout Tegas", pts: 10, sideways: 25, payout: 92, cd: 20, tp: 60, sl: 35, consec: 2, sentMode: "follow", sentMin: 65 },
+    defensif: { name: "Defensif", pts: 7, sideways: 20, payout: 92, cd: 22, tp: 25, sl: 15, consec: 2, sentMode: "contra", sentMin: 72 }
   };
 
   let activePreset = 'momentum';
@@ -170,7 +196,6 @@
   let refPrice = null, refTime = 0, holdStart = 0, holdDir = 0;
   let cooldownUntil = 0;
 
-  // Pelacakan 1 transaksi = 1 hasil (anti-animasi & akurat membaca loss)
   let pendingTrade = null;
   let observedBal = null;
   let balStableSince = 0;
@@ -202,9 +227,11 @@
     document.getElementById('cfgTp').value = p.tp;
     document.getElementById('cfgSl').value = p.sl;
     document.getElementById('cfgConsec').value = p.consec;
+    document.getElementById('cfgSentMode').value = p.sentMode;
+    document.getElementById('cfgSentMin').value = p.sentMin;
     updatePresetUI();
     saveAllConfig();
-    addLog(`🎛️ Preset [${p.name}] aktif (Target ${p.pts} pts | Range ${p.sideways} | CD ${p.cd}s)`);
+    addLog(`🎛️ Preset [${p.name}] aktif (Sentimen: ${p.sentMode.toUpperCase()} >= ${p.sentMin}%)`);
   }
 
   function onManualInput() {
@@ -223,6 +250,8 @@
     const cfg = {
       preset: activePreset,
       theme: document.getElementById('cfgTheme').value,
+      sentMode: document.getElementById('cfgSentMode').value,
+      sentMin: +document.getElementById('cfgSentMin').value,
       pts: +document.getElementById('cfgPts').value,
       sideways: +document.getElementById('cfgSideways').value,
       payout: +document.getElementById('cfgPayout').value,
@@ -270,12 +299,17 @@
     }
   };
 
-  window.onBrokerTick = function(price, digits, balance, pair, payout) {
+  window.onBrokerTick = function(price, digits, balance, pair, payout, buySent) {
     const now = Date.now();
     const mult = Math.pow(10, digits);
+    const bSent = (typeof buySent === 'number' && buySent >= 0 && buySent <= 100) ? buySent : 50;
+    const sSent = 100 - bSent;
 
     document.getElementById('feedStatus').innerText = `Live: ${price.toFixed(digits)} 🟢`;
     document.getElementById('pairInfo').innerText = `${pair} (+${payout}%)`;
+    document.getElementById('sentBuyText').innerText = `🟢 BUY ${bSent}%`;
+    document.getElementById('sentSellText').innerText = `${sSent}% SELL 🔴`;
+    document.getElementById('sentFill').style.width = `${bSent}%`;
 
     if (balance >= 0) {
       if (startBalance === null) startBalance = balance;
@@ -359,10 +393,28 @@
 
     if (Math.abs(diffPts) >= cfg.pts) {
       const dir = diffPts > 0 ? 1 : -1;
+      const action = dir > 0 ? "BUY" : "SELL";
+
+      // Validasi Filter Bar Sentimen Broker
+      if (cfg.sentMode === 'follow') {
+        const alignedSent = action === 'BUY' ? bSent : sSent;
+        if (alignedSent < cfg.sentMin) {
+          document.getElementById('radarText').innerText = `📊 Tahan ${action}: Sentimen ${alignedSent}% < ${cfg.sentMin}%`;
+          holdStart = 0;
+          return;
+        }
+      } else if (cfg.sentMode === 'contra') {
+        const crowdSent = action === 'BUY' ? sSent : bSent;
+        if (crowdSent < cfg.sentMin) {
+          document.getElementById('radarText').innerText = `🔄 Tahan ${action}: Lawan sentimen belum ekstrem (${crowdSent}% < ${cfg.sentMin}%)`;
+          holdStart = 0;
+          return;
+        }
+      }
+
       if (holdStart === 0 || dir !== holdDir) {
         holdStart = now; holdDir = dir;
       } else if (now - holdStart >= 150) {
-        const action = dir > 0 ? "BUY" : "SELL";
         cooldownUntil = now + (cfg.cd * 1000);
         holdStart = 0; refPrice = price;
 
@@ -373,7 +425,7 @@
           };
         }
 
-        addLog(`⚡ EKSEKUSI ${action} (${diffPts} pts)`);
+        addLog(`⚡ EKSEKUSI ${action} (${diffPts} pts | Sentimen ${bSent}/${sSent}%)`);
         if (window.AndroidUI) {
           AndroidUI.executeOrder(action);
           AndroidUI.setServiceState(true, `Entry ${action} @ ${price.toFixed(digits)}`);
@@ -390,6 +442,8 @@
         const saved = JSON.parse(AndroidUI.loadConfig());
         if (saved.preset) { activePreset = saved.preset; }
         if (saved.theme) { document.getElementById('cfgTheme').value = saved.theme; applyTheme(); }
+        if (saved.sentMode) document.getElementById('cfgSentMode').value = saved.sentMode;
+        if (saved.sentMin) document.getElementById('cfgSentMin').value = saved.sentMin;
         if (saved.pts) document.getElementById('cfgPts').value = saved.pts;
         if (saved.sideways) document.getElementById('cfgSideways').value = saved.sideways;
         if (saved.payout) document.getElementById('cfgPayout').value = saved.payout;
