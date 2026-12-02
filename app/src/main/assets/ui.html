@@ -56,7 +56,7 @@
   }
   .row-input { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
   .row-input:last-child { border-bottom: none; }
-  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; width: 95px; text-align: right; font-weight: 600; }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; width: 110px; text-align: right; font-weight: 600; }
   .log-box { max-height: 150px; overflow-y: auto; font-size: 12px; font-family: monospace; color: var(--muted); }
 </style>
 </head>
@@ -70,12 +70,12 @@
 <div class="card">
   <div class="grid-2">
     <div>
-      <div class="stat-label">SISA SALDO (DOM LIVE)</div>
-      <div class="stat-val" id="balNow">0.00</div>
+      <div class="stat-label" id="balLabel">SISA SALDO (USD)</div>
+      <div class="stat-val" id="balNow">$0.00</div>
     </div>
     <div>
       <div class="stat-label">NET PROFIT / MINUS</div>
-      <div class="stat-val" id="netPnl">0.00</div>
+      <div class="stat-val" id="netPnl">$0.00</div>
     </div>
     <div>
       <div class="stat-label">PAIR & PAYOUT</div>
@@ -168,11 +168,11 @@
     <input type="number" id="cfgCd" value="18" onchange="onManualInput()" />
   </div>
   <div class="row-input">
-    <span>🏆 Auto Take-Profit ($)</span>
+    <span id="lblTp">🏆 Auto Take-Profit ($)</span>
     <input type="number" id="cfgTp" value="50" onchange="onManualInput()" />
   </div>
   <div class="row-input">
-    <span>🛑 Auto Stop-Loss ($)</span>
+    <span id="lblSl">🛑 Auto Stop-Loss ($)</span>
     <input type="number" id="cfgSl" value="30" onchange="onManualInput()" />
   </div>
   <div class="row-input">
@@ -188,13 +188,17 @@
 
 <script>
   const PRESETS = {
-    scalping: { name: "Scalping Cepat", expiry: "00:00:05", pts: 4, sideways: 10, payout: 90, cd: 8, tp: 30, sl: 20, consec: 3, sentMode: "off", sentMin: 65 },
-    momentum: { name: "Momentum Murni", expiry: "00:00:15", pts: 6, sideways: 18, payout: 90, cd: 18, tp: 50, sl: 30, consec: 3, sentMode: "follow", sentMin: 60 },
-    breakout: { name: "Breakout Tegas", expiry: "00:00:30", pts: 10, sideways: 25, payout: 92, cd: 33, tp: 60, sl: 35, consec: 2, sentMode: "follow", sentMin: 65 },
-    defensif: { name: "Defensif", expiry: "00:00:15", pts: 7, sideways: 20, payout: 92, cd: 20, tp: 25, sl: 15, consec: 2, sentMode: "contra", sentMin: 72 }
+    scalping: { name: "Scalping Cepat", expiry: "00:00:05", pts: 4, sideways: 10, payout: 90, cd: 8, tpUsd: 30, slUsd: 20, tpIdr: 50000, slIdr: 30000, consec: 3, sentMode: "off", sentMin: 65 },
+    momentum: { name: "Momentum Murni", expiry: "00:00:15", pts: 6, sideways: 18, payout: 90, cd: 18, tpUsd: 50, slUsd: 30, tpIdr: 100000, slIdr: 60000, consec: 3, sentMode: "follow", sentMin: 60 },
+    breakout: { name: "Breakout Tegas", expiry: "00:00:30", pts: 10, sideways: 25, payout: 92, cd: 33, tpUsd: 60, slUsd: 35, tpIdr: 150000, slIdr: 80000, consec: 2, sentMode: "follow", sentMin: 65 },
+    defensif: { name: "Defensif", expiry: "00:00:15", pts: 7, sideways: 20, payout: 92, cd: 20, tpUsd: 25, slUsd: 15, tpIdr: 40000, slIdr: 25000, consec: 2, sentMode: "contra", sentMin: 72 }
   };
 
   let activePreset = 'momentum';
+  let activeCurrency = 'USD';
+  let savedTpUsd = 50, savedSlUsd = 30;
+  let savedTpIdr = 100000, savedSlIdr = 60000;
+
   let running = false;
   let startBalance = null, lastBalance = null;
   let wins = 0, losses = 0, consecLoss = 0;
@@ -205,6 +209,43 @@
   let pendingTrade = null;
   let observedBal = null;
   let balStableSince = 0;
+
+  function formatMoney(val, showPlus) {
+    const sign = val < 0 ? "-" : (showPlus && val > 0 ? "+" : "");
+    const abs = Math.abs(val);
+    if (activeCurrency === 'IDR') {
+      return `${sign}Rp ${Math.round(abs).toLocaleString('id-ID')}`;
+    }
+    return `${sign}$${abs.toFixed(2)}`;
+  }
+
+  function syncCurrencyUI(newCurr, currentBal) {
+    if (newCurr !== 'IDR' && newCurr !== 'USD') return;
+    if (newCurr === activeCurrency) return;
+
+    // Simpan nilai TP/SL mata uang sebelumnya sebelum berpindah
+    if (activeCurrency === 'IDR') {
+      savedTpIdr = +document.getElementById('cfgTp').value || 100000;
+      savedSlIdr = +document.getElementById('cfgSl').value || 60000;
+    } else {
+      savedTpUsd = +document.getElementById('cfgTp').value || 50;
+      savedSlUsd = +document.getElementById('cfgSl').value || 30;
+    }
+
+    activeCurrency = newCurr;
+    document.getElementById('balLabel').innerText = `SISA SALDO (${activeCurrency})`;
+    document.getElementById('lblTp').innerText = activeCurrency === 'IDR' ? '🏆 Auto Take-Profit (Rp)' : '🏆 Auto Take-Profit ($)';
+    document.getElementById('lblSl').innerText = activeCurrency === 'IDR' ? '🛑 Auto Stop-Loss (Rp)' : '🛑 Auto Stop-Loss ($)';
+    document.getElementById('cfgTp').value = activeCurrency === 'IDR' ? savedTpIdr : savedTpUsd;
+    document.getElementById('cfgSl').value = activeCurrency === 'IDR' ? savedSlIdr : savedSlUsd;
+
+    if (!running && currentBal >= 0) {
+      startBalance = currentBal;
+      pendingTrade = null;
+    }
+    saveAllConfig();
+    addLog(`💱 Mata uang akun terdeteksi: ${activeCurrency} (Auto TP/SL disesuaikan otomatis)`);
+  }
 
   function addLog(msg) {
     const box = document.getElementById('logBox');
@@ -236,18 +277,29 @@
     document.getElementById('cfgSideways').value = p.sideways;
     document.getElementById('cfgPayout').value = p.payout;
     document.getElementById('cfgCd').value = p.cd;
-    document.getElementById('cfgTp').value = p.tp;
-    document.getElementById('cfgSl').value = p.sl;
+
+    savedTpUsd = p.tpUsd; savedSlUsd = p.slUsd;
+    savedTpIdr = p.tpIdr; savedSlIdr = p.slIdr;
+    document.getElementById('cfgTp').value = activeCurrency === 'IDR' ? p.tpIdr : p.tpUsd;
+    document.getElementById('cfgSl').value = activeCurrency === 'IDR' ? p.slIdr : p.slUsd;
+
     document.getElementById('cfgConsec').value = p.consec;
     document.getElementById('cfgSentMode').value = p.sentMode;
     document.getElementById('cfgSentMin').value = p.sentMin;
     updatePresetUI();
     saveAllConfig();
-    addLog(`🎛️ Preset [${p.name}] aktif -> Set Waktu PO: ${p.expiry} (CD ${p.cd}s)`);
+    addLog(`🎛️ Preset [${p.name}] aktif (${activeCurrency}) -> Set Waktu PO: ${p.expiry} (CD ${p.cd}s)`);
   }
 
   function onManualInput() {
     activePreset = 'custom';
+    if (activeCurrency === 'IDR') {
+      savedTpIdr = +document.getElementById('cfgTp').value || savedTpIdr;
+      savedSlIdr = +document.getElementById('cfgSl').value || savedSlIdr;
+    } else {
+      savedTpUsd = +document.getElementById('cfgTp').value || savedTpUsd;
+      savedSlUsd = +document.getElementById('cfgSl').value || savedSlUsd;
+    }
     updatePresetUI();
     saveAllConfig();
   }
@@ -259,8 +311,14 @@
   }
 
   function saveAllConfig() {
+    const curTp = +document.getElementById('cfgTp').value;
+    const curSl = +document.getElementById('cfgSl').value;
+    if (activeCurrency === 'IDR') { savedTpIdr = curTp; savedSlIdr = curSl; }
+    else { savedTpUsd = curTp; savedSlUsd = curSl; }
+
     const cfg = {
       preset: activePreset,
+      currency: activeCurrency,
       theme: document.getElementById('cfgTheme').value,
       sentMode: document.getElementById('cfgSentMode').value,
       sentMin: +document.getElementById('cfgSentMin').value,
@@ -268,12 +326,12 @@
       sideways: +document.getElementById('cfgSideways').value,
       payout: +document.getElementById('cfgPayout').value,
       cd: +document.getElementById('cfgCd').value,
-      tp: +document.getElementById('cfgTp').value,
-      sl: +document.getElementById('cfgSl').value,
+      tpUsd: savedTpUsd, slUsd: savedSlUsd,
+      tpIdr: savedTpIdr, slIdr: savedSlIdr,
       consec: +document.getElementById('cfgConsec').value
     };
     if (window.AndroidUI) AndroidUI.saveConfig(JSON.stringify(cfg));
-    return cfg;
+    return { ...cfg, tp: curTp, sl: curSl };
   }
 
   function openBroker() {
@@ -293,8 +351,8 @@
       pendingTrade = null;
       btn.className = "btn btn-stop";
       btn.innerText = "🛑 STOP AUTO-TRADING";
-      addLog("SiKucing mulai berburu sinyal!");
-      if (window.AndroidUI) AndroidUI.setServiceState(true, "Memantau grafik & siap entry...");
+      addLog(`SiKucing mulai berburu sinyal (${activeCurrency})!`);
+      if (window.AndroidUI) AndroidUI.setServiceState(true, `Memantau grafik (${activeCurrency})...`);
     } else {
       btn.className = "btn btn-primary";
       btn.innerText = "🐱 START AUTO-TRADING";
@@ -311,11 +369,13 @@
     }
   };
 
-  window.onBrokerTick = function(price, digits, balance, pair, payout, buySent) {
+  window.onBrokerTick = function(price, digits, balance, pair, payout, buySent, currency) {
     const now = Date.now();
     const mult = Math.pow(10, digits);
     const bSent = (typeof buySent === 'number' && buySent >= 0 && buySent <= 100) ? buySent : 50;
     const sSent = 100 - bSent;
+
+    if (currency) syncCurrencyUI(currency, balance);
 
     document.getElementById('feedStatus').innerText = `Live: ${price.toFixed(digits)} 🟢`;
     document.getElementById('pairInfo').innerText = `${pair} (+${payout}%)`;
@@ -323,46 +383,48 @@
     document.getElementById('sentSellText').innerText = `${sSent}% SELL 🔴`;
     document.getElementById('sentFill').style.width = `${bSent}%`;
 
+    const minStep = (activeCurrency === 'IDR') ? 100 : 0.05;
+
     if (balance >= 0) {
       if (startBalance === null) startBalance = balance;
 
-      if (observedBal === null || Math.abs(balance - observedBal) > 0.005) {
+      if (observedBal === null || Math.abs(balance - observedBal) > (minStep * 0.1)) {
         observedBal = balance;
         balStableSince = now;
       }
 
       if (pendingTrade !== null) {
-        if (!pendingTrade.deducted && balance < pendingTrade.preBal - 0.05) {
+        if (!pendingTrade.deducted && balance < pendingTrade.preBal - minStep) {
           pendingTrade.deducted = true;
           pendingTrade.stake = pendingTrade.preBal - balance;
           pendingTrade.postStakeBal = balance;
         }
 
-        if (pendingTrade.deducted && balance > pendingTrade.postStakeBal + 0.05 && (now - balStableSince >= 350)) {
+        if (pendingTrade.deducted && balance > pendingTrade.postStakeBal + minStep && (now - balStableSince >= 350)) {
           const netTrade = balance - pendingTrade.preBal;
-          if (netTrade > 0.05) {
+          if (netTrade > minStep) {
             wins++;
             consecLoss = 0;
-            addLog(`✅ WIN +${netTrade.toFixed(2)}`);
+            addLog(`✅ WIN ${formatMoney(netTrade, true)}`);
           } else {
-            addLog(`⚖️ DRAW 0.00`);
+            addLog(`⚖️ DRAW ${formatMoney(0, false)}`);
           }
           pendingTrade = null;
         } else if (now >= pendingTrade.deadline && (now - balStableSince >= 350)) {
           const lossAmt = pendingTrade.deducted ? -pendingTrade.stake : (balance - pendingTrade.preBal);
-          if (lossAmt < -0.05) {
+          if (lossAmt < -minStep) {
             losses++;
             consecLoss++;
-            addLog(`❌ LOSS ${lossAmt.toFixed(2)}`);
+            addLog(`❌ LOSS ${formatMoney(lossAmt, true)}`);
           }
           pendingTrade = null;
         }
       }
 
       lastBalance = balance;
-      document.getElementById('balNow').innerText = balance.toFixed(2);
+      document.getElementById('balNow').innerText = formatMoney(balance, false);
       const net = balance - startBalance;
-      document.getElementById('netPnl').innerText = (net >= 0 ? "+" : "") + net.toFixed(2);
+      document.getElementById('netPnl').innerText = formatMoney(net, true);
       const tot = wins + losses;
       const wr = tot ? ((wins / tot) * 100).toFixed(1) : 0;
       document.getElementById('wrInfo').innerText = `${wins}W - ${losses}L (${wr}%)`;
@@ -473,8 +535,15 @@
         if (saved.sideways) document.getElementById('cfgSideways').value = saved.sideways;
         if (saved.payout) document.getElementById('cfgPayout').value = saved.payout;
         if (saved.cd) document.getElementById('cfgCd').value = saved.cd;
-        if (saved.tp) document.getElementById('cfgTp').value = saved.tp;
-        if (saved.sl) document.getElementById('cfgSl').value = saved.sl;
+        if (saved.tpUsd) savedTpUsd = saved.tpUsd;
+        if (saved.slUsd) savedSlUsd = saved.slUsd;
+        if (saved.tpIdr) savedTpIdr = saved.tpIdr;
+        if (saved.slIdr) savedSlIdr = saved.slIdr;
+        if (saved.currency) {
+          const initCurr = saved.currency;
+          activeCurrency = initCurr === 'IDR' ? 'USD' : 'IDR';
+          syncCurrencyUI(initCurr, -1);
+        }
         if (saved.consec) document.getElementById('cfgConsec').value = saved.consec;
         updatePresetUI();
       } catch (e) {}
