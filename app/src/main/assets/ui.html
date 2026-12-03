@@ -74,7 +74,7 @@
       <div class="stat-val" id="balNow">$0.00</div>
     </div>
     <div>
-      <div class="stat-label">NET PROFIT / MINUS</div>
+      <div class="stat-label" id="pnlLabel">NET PROFIT / MINUS</div>
       <div class="stat-val" id="netPnl">$0.00</div>
     </div>
     <div>
@@ -121,8 +121,8 @@
       <span class="p-sub">Web 30s | CD 33s | 10 pts</span>
     </button>
     <button type="button" class="preset-btn" data-preset="defensif" onclick="applyPreset('defensif')">
-      <span class="p-title">🛡️ Defensif</span>
-      <span class="p-sub">Web 15s | CD 20s | 7 pts</span>
+      <span class="p-title">🛡️ Defensif (Modal Kecil)</span>
+      <span class="p-sub">Web 15s | CD 18s | Max 2L</span>
     </button>
   </div>
   <div class="expiry-guide" id="presetExpiryGuide">⏱️ Pasang Waktu di Pocket Option: 00:00:15 (Cooldown Bot: 18s)</div>
@@ -148,8 +148,12 @@
     </select>
   </div>
   <div class="row-input">
-    <span>📈 Batas Sentimen (%)</span>
-    <input type="number" id="cfgSentMin" value="60" onchange="onManualInput()" />
+    <span>📈 Min Sentimen (%)</span>
+    <input type="number" id="cfgSentMin" value="62" onchange="onManualInput()" />
+  </div>
+  <div class="row-input">
+    <span>🚫 Max Sentimen Jenuh (%)</span>
+    <input type="number" id="cfgSentMax" value="85" onchange="onManualInput()" />
   </div>
   <div class="row-input">
     <span>🎯 Target Points</span>
@@ -176,8 +180,12 @@
     <input type="number" id="cfgSl" value="30" onchange="onManualInput()" />
   </div>
   <div class="row-input">
+    <span id="lblLock">🔒 Profit-Lock Drawdown ($)</span>
+    <input type="number" id="cfgLock" value="20" onchange="onManualInput()" />
+  </div>
+  <div class="row-input">
     <span>💥 Max Loss Beruntun</span>
-    <input type="number" id="cfgConsec" value="3" onchange="onManualInput()" />
+    <input type="number" id="cfgConsec" value="2" onchange="onManualInput()" />
   </div>
 </div>
 
@@ -188,19 +196,19 @@
 
 <script>
   const PRESETS = {
-    scalping: { name: "Scalping Cepat", expiry: "00:00:05", pts: 4, sideways: 10, payout: 90, cd: 8, tpUsd: 30, slUsd: 20, tpIdr: 50000, slIdr: 30000, consec: 3, sentMode: "off", sentMin: 65 },
-    momentum: { name: "Momentum Murni", expiry: "00:00:15", pts: 6, sideways: 18, payout: 90, cd: 18, tpUsd: 50, slUsd: 30, tpIdr: 100000, slIdr: 60000, consec: 3, sentMode: "follow", sentMin: 60 },
-    breakout: { name: "Breakout Tegas", expiry: "00:00:30", pts: 10, sideways: 25, payout: 92, cd: 33, tpUsd: 60, slUsd: 35, tpIdr: 150000, slIdr: 80000, consec: 2, sentMode: "follow", sentMin: 65 },
-    defensif: { name: "Defensif", expiry: "00:00:15", pts: 7, sideways: 20, payout: 92, cd: 20, tpUsd: 25, slUsd: 15, tpIdr: 40000, slIdr: 25000, consec: 2, sentMode: "contra", sentMin: 72 }
+    scalping: { name: "Scalping Cepat", expiry: "00:00:05", pts: 4, sideways: 10, payout: 90, cd: 8, tpUsd: 30, slUsd: 20, lockUsd: 15, tpIdr: 55000, slIdr: 40000, lockIdr: 20000, consec: 2, sentMode: "off", sentMin: 62, sentMax: 85 },
+    momentum: { name: "Momentum Murni", expiry: "00:00:15", pts: 6, sideways: 18, payout: 90, cd: 18, tpUsd: 50, slUsd: 30, lockUsd: 20, tpIdr: 55000, slIdr: 40000, lockIdr: 20000, consec: 2, sentMode: "follow", sentMin: 62, sentMax: 85 },
+    breakout: { name: "Breakout Tegas", expiry: "00:00:30", pts: 10, sideways: 25, payout: 92, cd: 33, tpUsd: 60, slUsd: 35, lockUsd: 25, tpIdr: 75000, slIdr: 40000, lockIdr: 25000, consec: 2, sentMode: "follow", sentMin: 65, sentMax: 85 },
+    defensif: { name: "Defensif (Modal Kecil)", expiry: "00:00:15", pts: 6, sideways: 15, payout: 92, cd: 18, tpUsd: 30, slUsd: 20, lockUsd: 15, tpIdr: 55000, slIdr: 40000, lockIdr: 20000, consec: 2, sentMode: "follow", sentMin: 65, sentMax: 84 }
   };
 
-  let activePreset = 'momentum';
+  let activePreset = 'defensif';
   let activeCurrency = 'USD';
-  let savedTpUsd = 50, savedSlUsd = 30;
-  let savedTpIdr = 100000, savedSlIdr = 60000;
+  let savedTpUsd = 30, savedSlUsd = 20, savedLockUsd = 15;
+  let savedTpIdr = 55000, savedSlIdr = 40000, savedLockIdr = 20000;
 
   let running = false;
-  let startBalance = null, lastBalance = null;
+  let startBalance = null, lastBalance = null, peakProfit = 0;
   let wins = 0, losses = 0, consecLoss = 0;
   let history = [];
   let refPrice = null, refTime = 0, holdStart = 0, holdDir = 0;
@@ -223,28 +231,32 @@
     if (newCurr !== 'IDR' && newCurr !== 'USD') return;
     if (newCurr === activeCurrency) return;
 
-    // Simpan nilai TP/SL mata uang sebelumnya sebelum berpindah
     if (activeCurrency === 'IDR') {
-      savedTpIdr = +document.getElementById('cfgTp').value || 100000;
-      savedSlIdr = +document.getElementById('cfgSl').value || 60000;
+      savedTpIdr = +document.getElementById('cfgTp').value || 55000;
+      savedSlIdr = +document.getElementById('cfgSl').value || 40000;
+      savedLockIdr = +document.getElementById('cfgLock').value || 20000;
     } else {
-      savedTpUsd = +document.getElementById('cfgTp').value || 50;
-      savedSlUsd = +document.getElementById('cfgSl').value || 30;
+      savedTpUsd = +document.getElementById('cfgTp').value || 30;
+      savedSlUsd = +document.getElementById('cfgSl').value || 20;
+      savedLockUsd = +document.getElementById('cfgLock').value || 15;
     }
 
     activeCurrency = newCurr;
     document.getElementById('balLabel').innerText = `SISA SALDO (${activeCurrency})`;
     document.getElementById('lblTp').innerText = activeCurrency === 'IDR' ? '🏆 Auto Take-Profit (Rp)' : '🏆 Auto Take-Profit ($)';
     document.getElementById('lblSl').innerText = activeCurrency === 'IDR' ? '🛑 Auto Stop-Loss (Rp)' : '🛑 Auto Stop-Loss ($)';
+    document.getElementById('lblLock').innerText = activeCurrency === 'IDR' ? '🔒 Profit-Lock Drawdown (Rp)' : '🔒 Profit-Lock Drawdown ($)';
     document.getElementById('cfgTp').value = activeCurrency === 'IDR' ? savedTpIdr : savedTpUsd;
     document.getElementById('cfgSl').value = activeCurrency === 'IDR' ? savedSlIdr : savedSlUsd;
+    document.getElementById('cfgLock').value = activeCurrency === 'IDR' ? savedLockIdr : savedLockUsd;
 
     if (!running && currentBal >= 0) {
       startBalance = currentBal;
+      peakProfit = 0;
       pendingTrade = null;
     }
     saveAllConfig();
-    addLog(`💱 Mata uang akun terdeteksi: ${activeCurrency} (Auto TP/SL disesuaikan otomatis)`);
+    addLog(`💱 Mata uang akun terdeteksi: ${activeCurrency} (TP/SL & Profit-Lock disesuaikan)`);
   }
 
   function addLog(msg) {
@@ -278,17 +290,19 @@
     document.getElementById('cfgPayout').value = p.payout;
     document.getElementById('cfgCd').value = p.cd;
 
-    savedTpUsd = p.tpUsd; savedSlUsd = p.slUsd;
-    savedTpIdr = p.tpIdr; savedSlIdr = p.slIdr;
+    savedTpUsd = p.tpUsd; savedSlUsd = p.slUsd; savedLockUsd = p.lockUsd;
+    savedTpIdr = p.tpIdr; savedSlIdr = p.slIdr; savedLockIdr = p.lockIdr;
     document.getElementById('cfgTp').value = activeCurrency === 'IDR' ? p.tpIdr : p.tpUsd;
     document.getElementById('cfgSl').value = activeCurrency === 'IDR' ? p.slIdr : p.slUsd;
+    document.getElementById('cfgLock').value = activeCurrency === 'IDR' ? p.lockIdr : p.lockUsd;
 
     document.getElementById('cfgConsec').value = p.consec;
     document.getElementById('cfgSentMode').value = p.sentMode;
     document.getElementById('cfgSentMin').value = p.sentMin;
+    document.getElementById('cfgSentMax').value = p.sentMax;
     updatePresetUI();
     saveAllConfig();
-    addLog(`🎛️ Preset [${p.name}] aktif (${activeCurrency}) -> Set Waktu PO: ${p.expiry} (CD ${p.cd}s)`);
+    addLog(`🎛️ Preset [${p.name}] aktif (${activeCurrency}) -> Waktu PO: ${p.expiry}`);
   }
 
   function onManualInput() {
@@ -296,9 +310,11 @@
     if (activeCurrency === 'IDR') {
       savedTpIdr = +document.getElementById('cfgTp').value || savedTpIdr;
       savedSlIdr = +document.getElementById('cfgSl').value || savedSlIdr;
+      savedLockIdr = +document.getElementById('cfgLock').value || savedLockIdr;
     } else {
       savedTpUsd = +document.getElementById('cfgTp').value || savedTpUsd;
       savedSlUsd = +document.getElementById('cfgSl').value || savedSlUsd;
+      savedLockUsd = +document.getElementById('cfgLock').value || savedLockUsd;
     }
     updatePresetUI();
     saveAllConfig();
@@ -313,8 +329,9 @@
   function saveAllConfig() {
     const curTp = +document.getElementById('cfgTp').value;
     const curSl = +document.getElementById('cfgSl').value;
-    if (activeCurrency === 'IDR') { savedTpIdr = curTp; savedSlIdr = curSl; }
-    else { savedTpUsd = curTp; savedSlUsd = curSl; }
+    const curLock = +document.getElementById('cfgLock').value;
+    if (activeCurrency === 'IDR') { savedTpIdr = curTp; savedSlIdr = curSl; savedLockIdr = curLock; }
+    else { savedTpUsd = curTp; savedSlUsd = curSl; savedLockUsd = curLock; }
 
     const cfg = {
       preset: activePreset,
@@ -322,16 +339,17 @@
       theme: document.getElementById('cfgTheme').value,
       sentMode: document.getElementById('cfgSentMode').value,
       sentMin: +document.getElementById('cfgSentMin').value,
+      sentMax: +document.getElementById('cfgSentMax').value,
       pts: +document.getElementById('cfgPts').value,
       sideways: +document.getElementById('cfgSideways').value,
       payout: +document.getElementById('cfgPayout').value,
       cd: +document.getElementById('cfgCd').value,
-      tpUsd: savedTpUsd, slUsd: savedSlUsd,
-      tpIdr: savedTpIdr, slIdr: savedSlIdr,
+      tpUsd: savedTpUsd, slUsd: savedSlUsd, lockUsd: savedLockUsd,
+      tpIdr: savedTpIdr, slIdr: savedSlIdr, lockIdr: savedLockIdr,
       consec: +document.getElementById('cfgConsec').value
     };
     if (window.AndroidUI) AndroidUI.saveConfig(JSON.stringify(cfg));
-    return { ...cfg, tp: curTp, sl: curSl };
+    return { ...cfg, tp: curTp, sl: curSl, lock: curLock };
   }
 
   function openBroker() {
@@ -346,6 +364,7 @@
 
     if (running) {
       startBalance = lastBalance;
+      peakProfit = 0;
       wins = 0; losses = 0; consecLoss = 0;
       refPrice = null;
       pendingTrade = null;
@@ -424,7 +443,13 @@
       lastBalance = balance;
       document.getElementById('balNow').innerText = formatMoney(balance, false);
       const net = balance - startBalance;
+      if (pendingTrade === null && net > peakProfit) {
+        peakProfit = net;
+      }
       document.getElementById('netPnl').innerText = formatMoney(net, true);
+      document.getElementById('pnlLabel').innerText = peakProfit > 0
+        ? `NET PROFIT (PUNCAK ${formatMoney(peakProfit, true)})`
+        : 'NET PROFIT / MINUS';
       const tot = wins + losses;
       const wr = tot ? ((wins / tot) * 100).toFixed(1) : 0;
       document.getElementById('wrInfo').innerText = `${wins}W - ${losses}L (${wr}%)`;
@@ -436,10 +461,16 @@
     if (!running) return;
     const cfg = saveAllConfig();
 
-    if (startBalance !== null && lastBalance !== null) {
+    // Evaluasi pengaman modal hanya saat tidak ada posisi menggantung (pendingTrade === null)
+    if (startBalance !== null && lastBalance !== null && pendingTrade === null) {
       const net = lastBalance - startBalance;
       if (cfg.tp > 0 && net >= cfg.tp) { addLog("🎯 Auto Take-Profit tercapai!"); toggleBot(); return; }
       if (cfg.sl > 0 && net <= -Math.abs(cfg.sl)) { addLog("🛑 Auto Stop-Loss terpicu!"); toggleBot(); return; }
+      if (cfg.lock > 0 && peakProfit >= (cfg.lock * 1.5) && (peakProfit - net) >= cfg.lock) {
+        addLog(`🔒 Auto Profit-Lock terpicu! Mengamankan sisa profit ${formatMoney(net, true)} dari puncak ${formatMoney(peakProfit, true)}`);
+        toggleBot();
+        return;
+      }
       if (cfg.consec > 0 && consecLoss >= cfg.consec) { addLog("💥 Rem Loss Beruntun terpicu!"); toggleBot(); return; }
     }
 
@@ -483,6 +514,11 @@
         const alignedSent = action === 'BUY' ? bSent : sSent;
         if (alignedSent < cfg.sentMin) {
           document.getElementById('radarText').innerText = `📊 Tahan ${action}: Sentimen ${alignedSent}% < ${cfg.sentMin}%`;
+          holdStart = 0;
+          return;
+        }
+        if (cfg.sentMax > 0 && alignedSent > cfg.sentMax) {
+          document.getElementById('radarText').innerText = `🚫 Tahan ${action}: Sentimen jenuh (${alignedSent}% > ${cfg.sentMax}%)`;
           holdStart = 0;
           return;
         }
@@ -531,14 +567,17 @@
         if (saved.theme) { document.getElementById('cfgTheme').value = saved.theme; applyTheme(); }
         if (saved.sentMode) document.getElementById('cfgSentMode').value = saved.sentMode;
         if (saved.sentMin) document.getElementById('cfgSentMin').value = saved.sentMin;
+        if (saved.sentMax) document.getElementById('cfgSentMax').value = saved.sentMax;
         if (saved.pts) document.getElementById('cfgPts').value = saved.pts;
         if (saved.sideways) document.getElementById('cfgSideways').value = saved.sideways;
         if (saved.payout) document.getElementById('cfgPayout').value = saved.payout;
         if (saved.cd) document.getElementById('cfgCd').value = saved.cd;
         if (saved.tpUsd) savedTpUsd = saved.tpUsd;
         if (saved.slUsd) savedSlUsd = saved.slUsd;
+        if (saved.lockUsd) savedLockUsd = saved.lockUsd;
         if (saved.tpIdr) savedTpIdr = saved.tpIdr;
         if (saved.slIdr) savedSlIdr = saved.slIdr;
+        if (saved.lockIdr) savedLockIdr = saved.lockIdr;
         if (saved.currency) {
           const initCurr = saved.currency;
           activeCurrency = initCurr === 'IDR' ? 'USD' : 'IDR';
